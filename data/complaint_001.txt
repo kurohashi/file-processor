@@ -1,0 +1,14 @@
+Customer Name: Priya Sharma
+Email: priya.sharma@example.com
+Phone Number: +91-9876543210
+Complaint Category: Billing & Payments
+Complaint: Yes
+Escalation Required: Yes
+Supporting Document Available: Yes
+Overall Case Status: Escalated
+
+Issue Description:
+I was charged twice for my annual Pro Plan subscription (Invoice #INV-2026-4412) on November 28, 2026. Both transactions of $199.00 were debited from my credit card ending in 4821. I have attached both bank statement screenshots and the original invoice receipt as supporting documents.
+
+Resolution Provided:
+Initial support agent verified the duplicate charge in the billing ledger and escalated the ticket to the Finance Refunds Team for priority reversal.

@@ -1,0 +1,11 @@
+flask>=3.1.0
+pydantic>=2.10.0
+python-dotenv>=1.0.0
+sqlalchemy>=2.0.0
+pypdf>=5.0.0
+python-docx>=1.1.0
+chromadb>=1.0.0
+openai>=1.60.0
+google-genai>=1.0.0
+requests>=2.32.0
+pytest>=8.0.0

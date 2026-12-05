@@ -1,0 +1,21 @@
+To: priya.sharma@example.com
+Subject: Update on Your Billing & Payments Case (Status: Escalated)
+Delivery Status: simulated_saved_locally
+------------------------------------------------------------
+Dear Priya Sharma,
+
+Thank you for contacting us regarding your billing & payments case.
+
+Issue Summary:
+I was charged twice for my annual Pro Plan subscription (Invoice #INV-2026-4412) on November 28, 2026. Both transactions of $199.00 were debited from my credit card ending in 4821. I have attached both bank statement screenshots and the original
+
+Current Status & Resolution:
+- Case Status: Escalated
+- Resolution Provided: Initial support agent verified the duplicate charge in the billing ledger and escalated the ticket to the Finance Refunds Team for priority reversal.
+
+Your case has been flagged for escalation to our specialist team for further review.
+
+If you have any additional details to share, please reply to this email.
+
+Sincerely,
+Customer Support Team
