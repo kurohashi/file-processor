@@ -1,0 +1,12 @@
+{
+  "customer_name": "David Okafor",
+  "email": "david.okafor@example.com",
+  "phone_number": "+1-312-555-0148",
+  "complaint_category": "Product Quality",
+  "issue_description": "Received smart espresso machine (Model EM-400) with a cracked water reservoir and leaking steam valve. Photos of damaged packaging and unit are attached.",
+  "resolution_provided": "Pending",
+  "complaint": "Yes",
+  "escalation_required": "Yes",
+  "supporting_document_available": "Yes",
+  "overall_case_status": "Open"
+}

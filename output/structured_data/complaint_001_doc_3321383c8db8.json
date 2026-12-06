@@ -1,0 +1,12 @@
+{
+  "customer_name": "Priya Sharma",
+  "email": "priya.sharma@example.com",
+  "phone_number": "+91-9876543210",
+  "complaint_category": "Billing & Payments",
+  "issue_description": "I was charged twice for my annual Pro Plan subscription (Invoice #INV-2026-4412) on November 28, 2026. Both transactions of $199.00 were debited from my credit card ending in 4821. I have attached both bank statement screenshots and the original invoice receipt as supporting documents.",
+  "resolution_provided": "Initial support agent verified the duplicate charge in the billing ledger and escalated the ticket to the Finance Refunds Team for priority reversal.",
+  "complaint": "Yes",
+  "escalation_required": "Yes",
+  "supporting_document_available": "Yes",
+  "overall_case_status": "Escalated"
+}

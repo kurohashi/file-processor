@@ -51,7 +51,7 @@ def create_app(
             {
                 "status": "healthy",
                 "llm_provider": llm_client.provider,
-                "vector_chunks_count": vector_store.collection.count(),
+                "vector_chunks_count": vector_store.count(),
             }
         ), 200
 

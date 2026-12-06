@@ -1,11 +1,11 @@
-"""LLM provider abstraction supporting OpenAI, Gemini, Ollama, and a deterministic local fallback."""
+"""LangChain-based LLM provider abstraction with structured output and local fallback."""
 
-import json
 import logging
 import re
-from typing import Type, TypeVar
+from typing import Optional, Type, TypeVar
 
-import requests
+from langchain_core.language_models import BaseChatModel
+from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel
 
 from app.config import Settings
@@ -16,11 +16,12 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class LLMClient:
-    """Unified interface for structured LLM generation across multiple providers."""
+    """Unified LangChain interface for structured LLM generation across providers."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.provider = self._resolve_provider()
+        self.chat_model: Optional[BaseChatModel] = self._build_chat_model()
         logger.info("LLMClient initialized with provider=%s", self.provider)
 
     def _resolve_provider(self) -> str:
@@ -33,78 +34,50 @@ class LLMClient:
             return "gemini"
         return "local_fallback"
 
-    def generate_structured(
+    def _build_chat_model(self) -> Optional[BaseChatModel]:
+        """Instantiate the configured LangChain chat model, or None for local_fallback."""
+        if self.provider == "openai":
+            from langchain_openai import ChatOpenAI
+
+            return ChatOpenAI(
+                model=self.settings.openai_model,
+                api_key=self.settings.openai_api_key,
+                temperature=0.1,
+            )
+        if self.provider == "gemini":
+            from langchain_google_genai import ChatGoogleGenerativeAI
+
+            return ChatGoogleGenerativeAI(
+                model=self.settings.gemini_model,
+                google_api_key=self.settings.gemini_api_key,
+                temperature=0.1,
+            )
+        if self.provider == "ollama":
+            from langchain_ollama import ChatOllama
+
+            return ChatOllama(
+                model=self.settings.ollama_model,
+                base_url=self.settings.ollama_base_url,
+                temperature=0.1,
+            )
+        return None
+
+    def _invoke_chain(
         self,
         system_prompt: str,
-        user_prompt: str,
+        user_template: str,
         response_model: Type[T],
+        **variables: str,
     ) -> T:
-        """Generate a Pydantic-validated structured response from the configured LLM."""
-        if self.provider == "openai":
-            return self._call_openai(system_prompt, user_prompt, response_model)
-        if self.provider == "gemini":
-            return self._call_gemini(system_prompt, user_prompt, response_model)
-        if self.provider == "ollama":
-            return self._call_ollama(system_prompt, user_prompt, response_model)
-        raise RuntimeError(f"generate_structured called for non-API provider '{self.provider}'")
+        """Run a LangChain LCEL chain: ChatPromptTemplate | chat_model.with_structured_output."""
+        if self.chat_model is None:
+            raise RuntimeError(f"No chat model configured for provider='{self.provider}'")
 
-    def _call_openai(self, system_prompt: str, user_prompt: str, response_model: Type[T]) -> T:
-        from openai import OpenAI
-
-        client = OpenAI(api_key=self.settings.openai_api_key)
-        completion = client.beta.chat.completions.parse(
-            model=self.settings.openai_model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            response_format=response_model,
-            temperature=0.1,
+        prompt = ChatPromptTemplate.from_messages(
+            [("system", system_prompt), ("human", user_template)]
         )
-        parsed = completion.choices[0].message.parsed
-        if parsed is None:
-            raise ValueError("OpenAI returned empty parsed response")
-        return parsed
-
-    def _call_gemini(self, system_prompt: str, user_prompt: str, response_model: Type[T]) -> T:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=self.settings.gemini_api_key)
-        response = client.models.generate_content(
-            model=self.settings.gemini_model,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                response_mime_type="application/json",
-                response_schema=response_model,
-                temperature=0.1,
-            ),
-        )
-        return response_model.model_validate_json(response.text)
-
-    def _call_ollama(self, system_prompt: str, user_prompt: str, response_model: Type[T]) -> T:
-        schema_json = json.dumps(response_model.model_json_schema(), indent=2)
-        full_prompt = (
-            f"{user_prompt}\n\nRespond ONLY with valid JSON matching this schema:\n{schema_json}"
-        )
-        resp = requests.post(
-            f"{self.settings.ollama_base_url.rstrip('/')}/api/chat",
-            json={
-                "model": self.settings.ollama_model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": full_prompt},
-                ],
-                "format": "json",
-                "stream": False,
-                "options": {"temperature": 0.1},
-            },
-            timeout=120,
-        )
-        resp.raise_for_status()
-        content = resp.json()["message"]["content"]
-        return response_model.model_validate_json(content)
+        chain = prompt | self.chat_model.with_structured_output(response_model)
+        return chain.invoke(variables)  # type: ignore[return-value]
 
     # ------------------------------------------------------------------
     # High-level 3-stage AI tasks
@@ -112,59 +85,70 @@ class LLMClient:
 
     def extract_complaint_details(self, retrieved_context: str) -> ExtractedComplaint:
         """Task 1: Extract structured complaint fields from vector-retrieved context."""
-        if self.provider == "local_fallback":
+        if self.chat_model is None:
             return _fallback_extract_complaint(retrieved_context)
 
-        system_prompt = (
-            "You are a precise customer complaint data extraction assistant. "
-            "Extract the requested fields strictly from the provided document context. "
-            "Do NOT invent or assume any information not present in the context. "
-            "If a field is missing, use 'Not Provided' for contact fields or 'Pending' for resolution."
+        return self._invoke_chain(
+            system_prompt=(
+                "You are a precise customer complaint data extraction assistant. "
+                "Extract the requested fields strictly from the provided document context. "
+                "Do NOT invent or assume any information not present in the context. "
+                "If a field is missing, use 'Not Provided' for contact fields or 'Pending' for resolution."
+            ),
+            user_template=(
+                "Extract the structured complaint details from the following retrieved excerpts:\n\n"
+                "---\n{context}\n---"
+            ),
+            response_model=ExtractedComplaint,
+            context=retrieved_context,
         )
-        user_prompt = (
-            "Extract the structured complaint details from the following retrieved document excerpts:\n\n"
-            f"---\n{retrieved_context}\n---"
-        )
-        return self.generate_structured(system_prompt, user_prompt, ExtractedComplaint)
 
     def generate_customer_email(
         self, retrieved_context: str, extracted: ExtractedComplaint
     ) -> CustomerEmail:
         """Task 2: Generate a professional customer response email grounded in the source."""
-        if self.provider == "local_fallback":
+        if self.chat_model is None:
             return _fallback_generate_email(extracted)
 
-        system_prompt = (
-            "You are a professional customer support representative. "
-            "Write a polite, clear response email to the customer based ONLY on the extracted case data "
-            "and source excerpts. Address the customer appropriately, summarize their issue, and mention "
-            "the resolution or current status. Do NOT invent dates, refund amounts, policy promises, "
-            "or facts not present in the source document."
+        return self._invoke_chain(
+            system_prompt=(
+                "You are a professional customer support representative. "
+                "Write a polite, clear response email to the customer based ONLY on the extracted case data "
+                "and source excerpts. Address the customer appropriately, summarize their issue, and mention "
+                "the resolution or current status. Do NOT invent dates, refund amounts, policy promises, "
+                "or facts not present in the source document."
+            ),
+            user_template=(
+                "Extracted Case Data:\n{extracted_json}\n\n"
+                "Source Excerpts:\n{context}\n\n"
+                "Generate the customer response email."
+            ),
+            response_model=CustomerEmail,
+            extracted_json=extracted.model_dump_json(indent=2),
+            context=retrieved_context,
         )
-        user_prompt = (
-            f"Extracted Case Data:\n{extracted.model_dump_json(indent=2)}\n\n"
-            f"Source Excerpts:\n{retrieved_context}\n\n"
-            "Generate the customer response email."
-        )
-        return self.generate_structured(system_prompt, user_prompt, CustomerEmail)
 
     def generate_case_summary(
         self, retrieved_context: str, extracted: ExtractedComplaint
     ) -> CaseSummary:
         """Task 3: Generate a concise internal management case summary."""
-        if self.provider == "local_fallback":
+        if self.chat_model is None:
             return _fallback_generate_summary(extracted)
 
-        system_prompt = (
-            "You are an operations analyst preparing an internal management case summary. "
-            "Be concise, objective, and strictly grounded in the provided document and extracted data."
+        return self._invoke_chain(
+            system_prompt=(
+                "You are an operations analyst preparing an internal management case summary. "
+                "Be concise, objective, and strictly grounded in the provided document and extracted data."
+            ),
+            user_template=(
+                "Extracted Case Data:\n{extracted_json}\n\n"
+                "Source Excerpts:\n{context}\n\n"
+                "Generate the internal management case summary."
+            ),
+            response_model=CaseSummary,
+            extracted_json=extracted.model_dump_json(indent=2),
+            context=retrieved_context,
         )
-        user_prompt = (
-            f"Extracted Case Data:\n{extracted.model_dump_json(indent=2)}\n\n"
-            f"Source Excerpts:\n{retrieved_context}\n\n"
-            "Generate the internal management case summary."
-        )
-        return self.generate_structured(system_prompt, user_prompt, CaseSummary)
 
 
 # ----------------------------------------------------------------------
@@ -218,7 +202,6 @@ def _fallback_extract_complaint(context: str) -> ExtractedComplaint:
         context, ["Issue Description", "Complaint Description", "Issue Details", "Description", "Issue"]
     )
     if not issue_desc:
-        # Take first substantial non-header sentence/paragraph from context
         lines = [ln.strip() for ln in context.splitlines() if len(ln.strip()) > 30]
         issue_desc = lines[0][:300] if lines else context[:300].strip()
 

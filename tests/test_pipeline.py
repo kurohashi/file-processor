@@ -8,7 +8,7 @@ import pytest
 
 from app.api import create_app
 from app.config import Settings
-from app.ingestion import DocumentIngestionError, chunk_text, extract_text_from_file
+from app.ingestion import DocumentIngestionError, extract_text_from_file, load_document, split_documents
 
 
 @pytest.fixture
@@ -47,12 +47,12 @@ def test_ingestion_errors(tmp_path: Path):
         extract_text_from_file(tmp_path / "does_not_exist.txt")
 
 
-def test_chunk_text():
-    sample = "word " * 250
-    chunks = chunk_text(sample, document_id="doc_1", filename="sample.txt", chunk_size=200, chunk_overlap=50)
-    assert len(chunks) >= 3
-    assert chunks[0].chunk_id == "doc_1_chunk_0"
-    assert chunks[0].document_id == "doc_1"
+def test_split_documents():
+    docs = load_document(Path("data/complaint_001.txt"))
+    chunks = split_documents(docs, document_id="doc_1", filename="complaint_001.txt", chunk_size=200, chunk_overlap=50)
+    assert len(chunks) >= 2
+    assert chunks[0].metadata["chunk_id"] == "doc_1_chunk_0"
+    assert chunks[0].metadata["document_id"] == "doc_1"
 
 
 def test_flask_api_upload_background_job_and_search(test_settings: Settings):

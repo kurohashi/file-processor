@@ -1,0 +1,19 @@
+To: marcus.chen@example.com
+Subject: Update on Your Delivery & Logistics Case (Status: Resolved)
+Delivery Status: simulated_saved_locally
+------------------------------------------------------------
+Dear Marcus Chen,
+
+Thank you for contacting us regarding your delivery & logistics case.
+
+Issue Summary:
+Order #ORD-88912 (Wireless Noise-Canceling Headphones) was scheduled for express 2-day delivery on December 1, 2026, but arrived 3 days late due to a regional carrier sorting delay.
+
+Current Status & Resolution:
+- Case Status: Resolved
+- Resolution Provided: Support apologized for the carrier delay, confirmed package delivery on December 4, 2026, and issued a full shipping fee refund of $15.00 to the original payment method.
+
+If you have any additional details to share, please reply to this email.
+
+Sincerely,
+Customer Support Team

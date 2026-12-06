@@ -1,0 +1,19 @@
+To: elena.rostova@example.com
+Subject: Update on Your Technical Support Case (Status: In Progress)
+Delivery Status: simulated_saved_locally
+------------------------------------------------------------
+Dear Elena Rostova,
+
+Thank you for contacting us regarding your technical support case.
+
+Issue Summary:
+Unable to complete two-factor authentication login after switching to a new mobile device. Backup recovery codes screenshot is attached.
+
+Current Status & Resolution:
+- Case Status: In Progress
+- Resolution Provided: Identity verification link sent to registered email; awaiting customer confirmation to reset MFA token.
+
+If you have any additional details to share, please reply to this email.
+
+Sincerely,
+Customer Support Team

@@ -1,0 +1,21 @@
+To: david.okafor@example.com
+Subject: Update on Your Product Quality Case (Status: Open)
+Delivery Status: simulated_saved_locally
+------------------------------------------------------------
+Dear David Okafor,
+
+Thank you for contacting us regarding your product quality case.
+
+Issue Summary:
+Received smart espresso machine (Model EM-400) with a cracked water reservoir and leaking steam valve. Photos of damaged packaging and unit are attached.
+
+Current Status & Resolution:
+- Case Status: Open
+- Resolution Provided: Pending
+
+Your case has been flagged for escalation to our specialist team for further review.
+
+If you have any additional details to share, please reply to this email.
+
+Sincerely,
+Customer Support Team

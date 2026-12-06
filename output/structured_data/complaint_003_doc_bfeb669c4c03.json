@@ -1,0 +1,12 @@
+{
+  "customer_name": "Elena Rostova",
+  "email": "elena.rostova@example.com",
+  "phone_number": "+44-20-7946-0921",
+  "complaint_category": "Technical Support",
+  "issue_description": "Unable to complete two-factor authentication login after switching to a new mobile device. Backup recovery codes screenshot is attached.",
+  "resolution_provided": "Identity verification link sent to registered email; awaiting customer confirmation to reset MFA token.",
+  "complaint": "No",
+  "escalation_required": "No",
+  "supporting_document_available": "Yes",
+  "overall_case_status": "In Progress"
+}

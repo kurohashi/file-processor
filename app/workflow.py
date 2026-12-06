@@ -1,13 +1,14 @@
-"""3-stage RAG workflow orchestration: Vector Indexing -> Extraction -> Email & Case Summary."""
+"""3-stage LangChain RAG workflow orchestration using RunnableParallel."""
 
 import logging
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
+from langchain_core.runnables import RunnableLambda, RunnableParallel
+
 from app.config import Settings
-from app.ingestion import chunk_text, extract_text_from_file
+from app.ingestion import load_document, split_documents
 from app.llm_client import LLMClient
 from app.schemas import ProcessedCaseResult
 from app.vector_store import VectorStoreManager
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 class DocumentWorkflowOrchestrator:
-    """Orchestrates document ingestion, vector RAG retrieval, and 3 AI tasks."""
+    """Orchestrates document ingestion, Chroma RAG retrieval, and 3 LangChain AI tasks."""
 
     def __init__(
         self,
@@ -33,21 +34,21 @@ class DocumentWorkflowOrchestrator:
         file_path: Path,
         document_id: Optional[str] = None,
     ) -> ProcessedCaseResult:
-        """Run the end-to-end RAG workflow for a single document."""
+        """Run the end-to-end LangChain RAG workflow for a single document."""
         doc_id = document_id or f"doc_{uuid.uuid4().hex[:12]}"
         filename = Path(file_path).name
-        logger.info("Starting workflow for file=%s document_id=%s", filename, doc_id)
+        logger.info("Starting LangChain workflow for file=%s document_id=%s", filename, doc_id)
 
-        # Stage 1: Document Ingestion & Vector Embeddings
-        raw_text = extract_text_from_file(file_path)
-        chunks = chunk_text(
-            text=raw_text,
+        # Stage 1: LangChain Document Loader -> RecursiveCharacterTextSplitter -> Chroma
+        docs = load_document(file_path)
+        chunks = split_documents(
+            docs=docs,
             document_id=doc_id,
             filename=filename,
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.chunk_overlap,
         )
-        chunk_count = self.vector_store.add_chunks(chunks)
+        chunk_count = self.vector_store.add_documents(chunks)
 
         # Stage 2: Vector Search -> Structured Information Extraction (Pydantic)
         retrieved_context = self.vector_store.retrieve_context_for_document(
@@ -62,22 +63,24 @@ class DocumentWorkflowOrchestrator:
             extracted_data.overall_case_status,
         )
 
-        # Stage 3: Parallel AI tasks -> Customer Email & Internal Case Summary
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            email_future = pool.submit(
-                self.llm_client.generate_customer_email, retrieved_context, extracted_data
-            )
-            summary_future = pool.submit(
-                self.llm_client.generate_case_summary, retrieved_context, extracted_data
-            )
-            customer_email = email_future.result()
-            case_summary = summary_future.result()
+        # Stage 3: LangChain RunnableParallel -> Customer Email & Internal Case Summary
+        parallel_tasks = RunnableParallel(
+            customer_email=RunnableLambda(
+                lambda x: self.llm_client.generate_customer_email(x["context"], x["extracted"])
+            ),
+            case_summary=RunnableLambda(
+                lambda x: self.llm_client.generate_case_summary(x["context"], x["extracted"])
+            ),
+        )
+        outputs = parallel_tasks.invoke(
+            {"context": retrieved_context, "extracted": extracted_data}
+        )
 
         return ProcessedCaseResult(
             document_id=doc_id,
             filename=filename,
             chunk_count=chunk_count,
             extracted_data=extracted_data,
-            customer_email=customer_email,
-            case_summary=case_summary,
+            customer_email=outputs["customer_email"],
+            case_summary=outputs["case_summary"],
         )

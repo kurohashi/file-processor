@@ -46,10 +46,11 @@ flowchart TD
 
 - **Web Framework**: Flask 3.x
 - **Data Validation & Structured Output**: Pydantic v2
-- **Vector Database**: ChromaDB (with local ONNX `all-MiniLM-L6-v2`, OpenAI, Gemini, or deterministic hashing n-gram fallback)
-- **LLM Providers**: OpenAI (`gpt-4o-mini`), Google Gemini (`gemini-2.0-flash`), Ollama (local), or zero-config `local_fallback`
+- **GenAI Orchestration**: LangChain (`ChatPromptTemplate`, `.with_structured_output()`, `RunnableParallel`)
+- **Vector Database**: ChromaDB via `langchain-chroma` (with local ONNX `all-MiniLM-L6-v2`, OpenAI, Gemini, or deterministic hashing n-gram fallback)
+- **LLM Providers**: `ChatOpenAI`, `ChatGoogleGenerativeAI`, `ChatOllama`, or zero-config `local_fallback`
 - **SQL Database**: SQLite + SQLAlchemy 2.x
-- **Document Loaders**: `pypdf` (`.pdf`), `python-docx` (`.docx`), built-in UTF-8 reader (`.txt`)
+- **Document Loaders & Splitting**: LangChain `TextLoader`, `PyPDFLoader`, `Docx2txtLoader`, and `RecursiveCharacterTextSplitter`
 - **Testing**: `pytest`
 
 ---
@@ -65,13 +66,13 @@ file-processor/
 │   ├── database.py         # SQLAlchemy models (Customer, CaseRecord, ProcessingJob)
 │   ├── email_service.py    # SMTP sender + local outbox fallback
 │   ├── exporter.py         # Exports JSONs, emails, and final_report.csv
-│   ├── ingestion.py        # .txt, .pdf, .docx loaders & text chunker
+│   ├── ingestion.py        # LangChain document loaders & RecursiveCharacterTextSplitter
 │   ├── job_manager.py      # Background ThreadPoolExecutor job runner
-│   ├── llm_client.py       # OpenAI / Gemini / Ollama / local_fallback LLM client
+│   ├── llm_client.py       # LangChain LCEL structured output client + local_fallback
 │   ├── logger.py           # Logging configuration
 │   ├── schemas.py          # Pydantic schemas
-│   ├── vector_store.py     # ChromaDB vector indexing & semantic search
-│   └── workflow.py         # 3-stage RAG workflow orchestrator
+│   ├── vector_store.py     # LangChain Chroma vector store & semantic search
+│   └── workflow.py         # 3-stage LangChain RunnableParallel RAG orchestrator
 ├── data/                   # Sample complaint documents (.txt, .docx, .pdf)
 ├── output/                 # Generated structured_data/, customer_emails/, case_summaries/, final_report.csv
 ├── tests/                  # Pytest unit & integration tests
