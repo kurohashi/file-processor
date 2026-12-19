@@ -111,7 +111,7 @@ file-processor/
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `FLASK_HOST` | `0.0.0.0` | Flask bind host |
-| `FLASK_PORT` | `5000` | Flask bind port |
+| `FLASK_PORT` | `8100` | Flask bind port |
 | `DATABASE_URL` | `sqlite:///cases.db` | SQLAlchemy database URL |
 | `CHROMA_PERSIST_DIR` | `chroma_db` | Local ChromaDB persistence path |
 | `LLM_PROVIDER` | `auto` | `auto`, `openai`, `gemini`, `ollama`, or `local_fallback` |
@@ -144,16 +144,16 @@ python run.py
 **Example `curl` workflow**:
 ```bash
 # Upload a file
-curl -X POST http://localhost:5000/api/upload -F "file=@data/complaint_001.txt"
+curl -X POST http://localhost:8100/api/upload -F "file=@data/complaint_001.txt"
 
 # Poll job status
-curl http://localhost:5000/api/jobs/<job_id>
+curl http://localhost:8100/api/jobs/<job_id>
 
 # View saved case
-curl http://localhost:5000/api/cases/1
+curl http://localhost:8100/api/cases/1
 
 # Semantic search
-curl -X POST http://localhost:5000/api/search \
+curl -X POST http://localhost:8100/api/search \
   -H "Content-Type: application/json" \
   -d '{"query": "duplicate charge annual subscription", "top_k": 3}'
 ```

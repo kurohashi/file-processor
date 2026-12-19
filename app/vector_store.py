@@ -71,7 +71,7 @@ def build_embeddings(settings: Settings) -> Embeddings:
 
         logger.info("Using LangChain GoogleGenerativeAIEmbeddings")
         return GoogleGenerativeAIEmbeddings(
-            model="models/text-embedding-004", google_api_key=settings.gemini_api_key
+            model=settings.gemini_embedding_model, google_api_key=settings.gemini_api_key
         )
 
     try:
@@ -89,17 +89,26 @@ class VectorStoreManager:
     def __init__(self, settings: Settings, in_memory: bool = False) -> None:
         self.settings = settings
         embeddings = build_embeddings(settings)
+        # Scope collection name by embedding provider to prevent dimension mismatch
+        # when switching between local (384-dim), Gemini (3072-dim), and OpenAI (1536-dim).
+        if isinstance(embeddings, ChromaDefaultEmbeddings):
+            emb_tag = "onnx"
+        elif isinstance(embeddings, HashingNGramEmbeddings):
+            emb_tag = "local"
+        else:
+            emb_tag = settings.embedding_provider
+        collection_name = f"{settings.chroma_collection_name}_{emb_tag}"
 
         if in_memory:
             self.store = Chroma(
-                collection_name=settings.chroma_collection_name,
+                collection_name=collection_name,
                 embedding_function=embeddings,
                 client=chromadb.EphemeralClient(),
             )
         else:
             settings.chroma_persist_dir.mkdir(parents=True, exist_ok=True)
             self.store = Chroma(
-                collection_name=settings.chroma_collection_name,
+                collection_name=collection_name,
                 embedding_function=embeddings,
                 persist_directory=str(settings.chroma_persist_dir),
             )

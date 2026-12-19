@@ -1,0 +1,5 @@
+To: smjackson94@gmail.com
+Subject: Update on your billing inquiry - Invoice #INV-2026-4412
+Delivery Status: sent_smtp
+------------------------------------------------------------
+Dear Priya Sharma, Thank you for contacting us. We have received your report regarding the duplicate charge of $199.00 for your annual Pro Plan subscription (Invoice #INV-2026-4412) on November 28, 2026, debited from your credit card ending in 4821, along with your supporting documents. Our initial support agent has verified the duplicate charge in the billing ledger, and your ticket has been escalated to the Finance Refunds Team for priority reversal. We will keep you updated on the status of your request.
