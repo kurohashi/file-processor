@@ -56,7 +56,12 @@ class CustomerEmail(BaseModel):
     subject: str = Field(..., description="Concise, professional email subject line.")
     body: str = Field(
         ...,
-        description="Professional email body addressing the customer, summarizing the issue, and stating resolution/status without inventing facts.",
+        description=(
+            "Well-formatted multi-paragraph email body using literal newline characters (\\n\\n "
+            "between paragraphs). Must include: greeting on its own line, brief opening, "
+            "'Issue Summary:' section, 'Current Status & Resolution:' bullet list, polite closing, "
+            "and 'Sincerely,\\nCustomer Support Team' sign-off. Never collapse into a single paragraph."
+        ),
     )
 
 

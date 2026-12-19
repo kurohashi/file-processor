@@ -116,12 +116,24 @@ class LLMClient:
                 "Write a polite, clear response email to the customer based ONLY on the extracted case data "
                 "and source excerpts. Address the customer appropriately, summarize their issue, and mention "
                 "the resolution or current status. Do NOT invent dates, refund amounts, policy promises, "
-                "or facts not present in the source document."
+                "or facts not present in the source document.\n\n"
+                "Format the email body EXACTLY using this structure with blank lines (\\n\\n) between sections:\n"
+                "Dear <Customer Name>,\n\n"
+                "<Short opening sentence thanking the customer for contacting us.>\n\n"
+                "Issue Summary:\n"
+                "<Concise summary of the issue strictly from the source document.>\n\n"
+                "Current Status & Resolution:\n"
+                "- Case Status: <status>\n"
+                "- Resolution Provided: <resolution>\n\n"
+                "<Optional 1-sentence note if escalated or awaiting customer reply.>\n\n"
+                "If you have any additional details to share, please reply to this email.\n\n"
+                "Sincerely,\n"
+                "Customer Support Team"
             ),
             user_template=(
                 "Extracted Case Data:\n{extracted_json}\n\n"
                 "Source Excerpts:\n{context}\n\n"
-                "Generate the customer response email."
+                "Generate the properly formatted customer response email."
             ),
             response_model=CustomerEmail,
             extracted_json=extracted.model_dump_json(indent=2),
