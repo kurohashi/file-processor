@@ -15,11 +15,29 @@ This application provides a **Flask REST API** and **CLI batch processor** that:
 2. Runs a **background job** (`ThreadPoolExecutor` + SQL job tracker) to extract text, chunk it, and store vector embeddings in **ChromaDB**.
 3. Uses **targeted vector search** to retrieve relevant document chunks and orchestrates a **3-stage AI workflow**:
    - **Stage 1 — Structured Information Extraction** (`ExtractedComplaint` Pydantic schema)
-   - **Stage 2 — Automated Customer Response Email** (`CustomerEmail` Pydantic schema, grounded in source text)
+   - **Stage 2 — Automated Customer Response Email** (`CustomerEmail` Pydantic schema, grounded multi-paragraph template)
    - **Stage 3 — Internal Management Case Summary** (`CaseSummary` Pydantic schema)
-4. Persists normalized customer and case records in a **SQL database (SQLite via SQLAlchemy)**.
-5. Triggers an email to the customer via **SMTP** (or saves locally to `output/customer_emails/` when SMTP is not configured).
-6. Exports structured JSONs, emails, case summaries, and a consolidated `output/final_report.csv`.
+4. Enforces **guardrails** before finalizing:
+   - Rejects files over **10 MB** (`413`) and unsupported extensions (`400`, `{"error": "not supported file"}`).
+   - Detects duplicate/similar **open (non-closed)** complaints via vector similarity across `name`, `email`, `mobile`, and `complaint`, sending an "already registered" email that repeats the previous resolution.
+5. Persists **every** complaint in both **SQLite (via SQLAlchemy)** and **ChromaDB** (chunks + fingerprint vector).
+6. Triggers an email to the customer via **SMTP** (e.g., Brevo) or saves locally to `output/customer_emails/` when SMTP is not configured.
+7. Exports structured JSONs, emails, case summaries, and a consolidated `output/final_report.csv`.
+
+---
+
+## Guardrails
+
+- **Max Upload Size**: `MAX_UPLOAD_SIZE_MB` (default `10` MB) enforced by Flask `MAX_CONTENT_LENGTH`; oversized uploads return HTTP `413`.
+- **File Extension Validation**: Only `.txt`, `.pdf`, and `.docx` files are accepted; all others return HTTP `400` with `{"error": "not supported file"}`.
+- **Duplicate Complaint Detection (Vector Similarity)**:
+  - Builds a canonical complaint fingerprint from `Customer Name`, `Email`, `Phone Number`, and `Issue Description`.
+  - Computes cosine similarity against previously stored fingerprint vectors in ChromaDB (`DUPLICATE_SIMILARITY_THRESHOLD`, default `0.80`).
+  - Only triggers when the matched previous case in SQLite is **not closed** (`overall_case_status != "Closed"`).
+  - Sends a formatted **"Complaint Already Registered"** email referencing the existing case ID, status, and **previous resolution**.
+  - **Always persists** the newly uploaded complaint in both the **SQL DB** and **ChromaDB** (chunks + fingerprint vector).
+- **Provider-Scoped Chroma Collections**: Collections are automatically suffixed by embedding provider (`_gemini`, `_openai`, `_onnx`, `_local`) to prevent vector dimension mismatches when switching providers.
+- **Always-Fresh `.env` Loading**: `app/config.py` loads `<repo>/.env` with `override=True` on every run so stale shell environment variables are ignored.
 
 ---
 
@@ -117,10 +135,15 @@ file-processor/
 | `LLM_PROVIDER` | `auto` | `auto`, `openai`, `gemini`, `ollama`, or `local_fallback` |
 | `OPENAI_API_KEY` | *(empty)* | Required only if using OpenAI |
 | `GEMINI_API_KEY` | *(empty)* | Required only if using Gemini |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini chat model for structured extraction/generation |
+| `GEMINI_EMBEDDING_MODEL` | `models/gemini-embedding-001` | Gemini embedding model |
 | `EMBEDDING_PROVIDER` | `local` | `local`, `openai`, or `gemini` |
-| `SMTP_HOST` | *(empty)* | Optional SMTP host; if empty, emails are saved locally |
+| `MAX_UPLOAD_SIZE_MB` | `10` | Maximum allowed file upload size in MB |
+| `DUPLICATE_SIMILARITY_THRESHOLD` | `0.80` | Cosine similarity threshold for duplicate open complaint detection |
+| `SMTP_HOST` | *(empty)* | Optional SMTP host (e.g., `smtp-relay.brevo.com`); if empty, emails are saved locally |
 | `SMTP_PORT` | `587` | SMTP port |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | *(empty)* | Optional SMTP credentials |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | *(empty)* | Optional SMTP login and key/password |
+| `SMTP_FROM_EMAIL` | `support@company.example.com` | Verified sender email address |
 
 ---
 
@@ -167,8 +190,17 @@ python batch_process.py --data-dir data
 ### Running Tests
 
 ```bash
-pytest -v
+.venv/bin/pytest -v
 ```
+
+The test suite covers:
+- `.txt`, `.docx`, and `.pdf` ingestion, error handling, and `RecursiveCharacterTextSplitter` chunking
+- Flask `POST /api/upload` background job processing, SQLite persistence, and `POST /api/search`
+- `400 {"error": "not supported file"}` for unsupported extensions
+- `413` rejection for files exceeding the `10 MB` limit
+- Duplicate open complaint detection (sends "already registered" email with previous resolution and persists both SQL DB and ChromaDB records)
+- Duplicate closed complaint bypass (processed as a normal case)
+- Multi-paragraph email template formatting and `.env` `override=True` loading
 
 ---
 

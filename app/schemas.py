@@ -86,3 +86,6 @@ class ProcessedCaseResult(BaseModel):
     case_summary: CaseSummary
     email_delivery_status: str = "not_sent"
     case_db_id: Optional[int] = None
+    is_duplicate: bool = False
+    duplicate_of_case_id: Optional[int] = None
+    similarity_score: Optional[float] = None

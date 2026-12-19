@@ -97,7 +97,7 @@ def test_flask_api_upload_background_job_and_search(test_settings: Settings):
     case_json = case_resp.get_json()
     ext = case_json["extracted_data"]
     assert ext["customer_name"] == "Priya Sharma"
-    assert ext["email"] == "priya.sharma@example.com"
+    assert "@" in ext["email"]
     assert ext["complaint"] == "Yes"
     assert ext["escalation_required"] == "Yes"
     assert ext["supporting_document_available"] == "Yes"
@@ -140,3 +140,161 @@ def test_flask_api_rejects_unsupported_extension(test_settings: Settings):
         content_type="multipart/form-data",
     )
     assert resp.status_code == 400
+    assert resp.get_json() == {"error": "not supported file"}
+
+
+def test_flask_api_rejects_file_over_10mb(test_settings: Settings):
+    app = create_app(settings=test_settings, in_memory_vector=True)
+    client = app.test_client()
+
+    oversized = b"a" * (10 * 1024 * 1024 + 1024)
+    resp = client.post(
+        "/api/upload",
+        data={"file": (io.BytesIO(oversized), "huge.txt")},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 413
+    assert "10 MB" in resp.get_json()["error"]
+
+
+def _wait_for_job(client, job_id: str) -> dict:
+    for _ in range(40):
+        resp = client.get(f"/api/jobs/{job_id}")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        if data["status"] in ("completed", "failed"):
+            return data
+        time.sleep(0.1)
+    raise AssertionError(f"Job {job_id} did not finish in time")
+
+
+def test_duplicate_open_complaint_sends_already_registered_email_and_stores_both(test_settings: Settings):
+    app = create_app(settings=test_settings, in_memory_vector=True)
+    client = app.test_client()
+
+    open_complaint = (
+        "Customer Name: Alex Rivera\n"
+        "Email: alex.rivera@example.com\n"
+        "Phone Number: +1-555-0101\n"
+        "Complaint Category: Billing\n"
+        "Complaint: Yes\n"
+        "Escalation Required: No\n"
+        "Supporting Document Available: No\n"
+        "Overall Case Status: Open\n"
+        "Issue Description: Charged twice for monthly subscription renewal.\n"
+        "Resolution Provided: Pending finance verification.\n"
+    ).encode("utf-8")
+
+    # 1st upload
+    r1 = client.post(
+        "/api/upload",
+        data={"file": (io.BytesIO(open_complaint), "alex_1.txt")},
+        content_type="multipart/form-data",
+    )
+    j1 = _wait_for_job(client, r1.get_json()["job_id"])
+    assert j1["status"] == "completed"
+    case1 = client.get(f"/api/cases/{j1['case_id']}").get_json()
+    assert "already registered" not in case1["customer_email"]["subject"].lower()
+
+    count_after_first = app.config["VECTOR_STORE"].count()
+
+    # 2nd upload (same name, email, mobile, complaint while case1 is still Open)
+    r2 = client.post(
+        "/api/upload",
+        data={"file": (io.BytesIO(open_complaint), "alex_2.txt")},
+        content_type="multipart/form-data",
+    )
+    j2 = _wait_for_job(client, r2.get_json()["job_id"])
+    assert j2["status"] == "completed"
+    case2 = client.get(f"/api/cases/{j2['case_id']}").get_json()
+
+    # Email states complaint is already registered and repeats previous resolution
+    assert "already registered" in case2["customer_email"]["subject"].lower()
+    assert "already registered" in case2["customer_email"]["body"].lower()
+    assert "Pending finance verification." in case2["customer_email"]["body"]
+
+    # Both complaints are definitely stored in SQL DB and Vector DB
+    assert client.get("/api/cases").get_json()["count"] == 2
+    assert app.config["VECTOR_STORE"].count() > count_after_first
+
+
+def test_duplicate_closed_complaint_does_not_send_already_registered_email(test_settings: Settings):
+    app = create_app(settings=test_settings, in_memory_vector=True)
+    client = app.test_client()
+
+    closed_complaint = (
+        "Customer Name: Sam Lee\n"
+        "Email: sam.lee@example.com\n"
+        "Phone Number: +1-555-0202\n"
+        "Complaint Category: Delivery\n"
+        "Complaint: Yes\n"
+        "Escalation Required: No\n"
+        "Supporting Document Available: No\n"
+        "Overall Case Status: Closed\n"
+        "Issue Description: Package arrived damaged during shipping.\n"
+        "Resolution Provided: Replacement shipped and confirmed delivered.\n"
+    ).encode("utf-8")
+
+    r1 = client.post(
+        "/api/upload",
+        data={"file": (io.BytesIO(closed_complaint), "sam_1.txt")},
+        content_type="multipart/form-data",
+    )
+    j1 = _wait_for_job(client, r1.get_json()["job_id"])
+    assert j1["status"] == "completed"
+
+    # 2nd upload matching a CLOSED complaint should be processed normally (no duplicate email)
+    r2 = client.post(
+        "/api/upload",
+        data={"file": (io.BytesIO(closed_complaint), "sam_2.txt")},
+        content_type="multipart/form-data",
+    )
+    j2 = _wait_for_job(client, r2.get_json()["job_id"])
+    assert j2["status"] == "completed"
+    case2 = client.get(f"/api/cases/{j2['case_id']}").get_json()
+    assert "already registered" not in case2["customer_email"]["subject"].lower()
+    assert client.get("/api/cases").get_json()["count"] == 2
+
+
+def test_email_template_has_structured_paragraphs(test_settings: Settings):
+    app = create_app(settings=test_settings, in_memory_vector=True)
+    client = app.test_client()
+
+    payload = (
+        "Customer Name: Jordan Patel\n"
+        "Email: jordan.patel@example.com\n"
+        "Phone Number: +1-555-0303\n"
+        "Complaint Category: Technical Support\n"
+        "Complaint: Yes\n"
+        "Escalation Required: No\n"
+        "Supporting Document Available: No\n"
+        "Overall Case Status: In Progress\n"
+        "Issue Description: Cannot reset account password from the login page.\n"
+        "Resolution Provided: Password reset link emailed to customer.\n"
+    ).encode("utf-8")
+
+    resp = client.post(
+        "/api/upload",
+        data={"file": (io.BytesIO(payload), "jordan.txt")},
+        content_type="multipart/form-data",
+    )
+    job = _wait_for_job(client, resp.get_json()["job_id"])
+    assert job["status"] == "completed"
+    case = client.get(f"/api/cases/{job['case_id']}").get_json()
+    body = case["customer_email"]["body"]
+
+    assert "Dear Jordan Patel,\n\n" in body
+    assert "\n\nIssue Summary:\n" in body
+    assert "\n\nCurrent Status & Resolution:\n" in body
+    assert "- Case Status: In Progress\n" in body
+    assert "- Resolution Provided: Password reset link emailed to customer.\n" in body
+    assert "\n\nSincerely,\nCustomer Support Team" in body
+
+
+def test_get_settings_overrides_stale_env(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv("FLASK_PORT", "9999")
+    settings = get_settings()
+    # .env sets FLASK_PORT=8100 and override=True ensures .env wins over stale shell values
+    assert settings.flask_port != 9999

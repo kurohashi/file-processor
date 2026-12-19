@@ -35,8 +35,8 @@ def run_batch(data_dir: Path) -> None:
 
     vector_store = VectorStoreManager(settings)
     llm_client = LLMClient(settings)
-    orchestrator = DocumentWorkflowOrchestrator(settings, vector_store, llm_client)
     db = DatabaseManager(settings.database_url)
+    orchestrator = DocumentWorkflowOrchestrator(settings, vector_store, llm_client, db=db)
     email_service = EmailService(settings)
     exporter = OutputExporter(settings)
     job_manager = JobManager(orchestrator, db, email_service, exporter)

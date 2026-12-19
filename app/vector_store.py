@@ -176,3 +176,86 @@ class VectorStoreManager:
 
         ordered.sort(key=lambda x: x[0])
         return "\n\n".join(txt for _, txt in ordered)
+
+    @staticmethod
+    def build_complaint_fingerprint(
+        name: str, email: str, phone_number: str, complaint: str
+    ) -> str:
+        """Build canonical text for duplicate detection on name, email, mobile, and complaint."""
+        return (
+            f"Name: {name}\n"
+            f"Email: {email}\n"
+            f"Mobile: {phone_number}\n"
+            f"Complaint: {complaint}"
+        )
+
+    @staticmethod
+    def _cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
+        """Compute cosine similarity between two equal-length vectors."""
+        dot = sum(a * b for a, b in zip(vec_a, vec_b))
+        norm_a = math.sqrt(sum(a * a for a in vec_a))
+        norm_b = math.sqrt(sum(b * b for b in vec_b))
+        if norm_a == 0.0 or norm_b == 0.0:
+            return 0.0
+        return dot / (norm_a * norm_b)
+
+    def add_complaint_fingerprint(
+        self, document_id: str, filename: str, fingerprint_text: str
+    ) -> None:
+        """Store a dedicated fingerprint vector for future duplicate-complaint checks."""
+        doc = Document(
+            page_content=fingerprint_text,
+            metadata={
+                "document_id": document_id,
+                "filename": filename,
+                "chunk_index": -1,
+                "chunk_id": f"{document_id}_fingerprint",
+                "record_type": "complaint_fingerprint",
+            },
+        )
+        self.add_documents([doc])
+
+    def find_similar_complaints(
+        self,
+        fingerprint_text: str,
+        exclude_document_id: str,
+        threshold: Optional[float] = None,
+        top_k: int = 5,
+    ) -> List[Dict[str, Any]]:
+        """Find previously stored complaint fingerprints above the cosine similarity threshold."""
+        min_sim = threshold if threshold is not None else self.settings.duplicate_similarity_threshold
+        stored = self.store.get(
+            where={
+                "$and": [
+                    {"record_type": "complaint_fingerprint"},
+                    {"document_id": {"$ne": exclude_document_id}},
+                ]
+            },
+            include=["documents", "metadatas", "embeddings"],
+        )
+        ids = stored.get("ids") or []
+        if not ids:
+            return []
+
+        docs = stored.get("documents") or []
+        metas = stored.get("metadatas") or []
+        embs = stored.get("embeddings")
+        if embs is None or len(embs) == 0:
+            return []
+
+        query_vec = self.store._embedding_function.embed_query(fingerprint_text)
+        matches: List[Dict[str, Any]] = []
+        for doc_text, meta, vec in zip(docs, metas, embs):
+            sim = self._cosine_similarity(query_vec, list(vec))
+            if sim >= min_sim:
+                matches.append(
+                    {
+                        "document_id": meta.get("document_id"),
+                        "filename": meta.get("filename"),
+                        "similarity": round(float(sim), 4),
+                        "text": doc_text,
+                    }
+                )
+
+        matches.sort(key=lambda m: m["similarity"], reverse=True)
+        return matches[:top_k]

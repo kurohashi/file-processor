@@ -30,6 +30,8 @@ class Settings:
     chunk_overlap: int = 100
     vector_top_k: int = 5
     chroma_collection_name: str = "complaint_documents"
+    max_upload_size_mb: int = 10
+    duplicate_similarity_threshold: float = 0.80
 
     llm_provider: str = "auto"
     openai_api_key: str = ""
@@ -79,6 +81,8 @@ def get_settings() -> Settings:
         chunk_overlap=int(os.getenv("CHUNK_OVERLAP", "100")),
         vector_top_k=int(os.getenv("VECTOR_TOP_K", "5")),
         chroma_collection_name=os.getenv("CHROMA_COLLECTION_NAME", "complaint_documents"),
+        max_upload_size_mb=int(os.getenv("MAX_UPLOAD_SIZE_MB", "10")),
+        duplicate_similarity_threshold=float(os.getenv("DUPLICATE_SIMILARITY_THRESHOLD", "0.80")),
         llm_provider=os.getenv("LLM_PROVIDER", "auto").lower(),
         openai_api_key=os.getenv("OPENAI_API_KEY", ""),
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),

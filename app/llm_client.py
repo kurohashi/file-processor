@@ -300,6 +300,44 @@ def _fallback_generate_email(extracted: ExtractedComplaint) -> CustomerEmail:
     )
 
 
+def generate_duplicate_complaint_email(
+    extracted: ExtractedComplaint, existing_case: dict
+) -> CustomerEmail:
+    """Build a formatted email informing the customer their complaint is already registered."""
+    prev_ext = existing_case.get("extracted_data", {})
+    prev_case_id = existing_case.get("id")
+    prev_status = prev_ext.get("overall_case_status", "Open")
+    prev_resolution = prev_ext.get("resolution_provided", "Pending")
+    greeting_name = (
+        extracted.customer_name
+        if extracted.customer_name and extracted.customer_name != "Not Provided"
+        else "Valued Customer"
+    )
+    subject = (
+        f"Complaint Already Registered — Case #{prev_case_id} "
+        f"(Status: {prev_status})"
+    )
+    body = (
+        f"Dear {greeting_name},\n\n"
+        f"Thank you for reaching out. Our records show that this complaint is already registered "
+        f"under Case #{prev_case_id}, which is currently not closed.\n\n"
+        f"Issue Summary:\n"
+        f"{prev_ext.get('issue_description', extracted.issue_description)}\n\n"
+        f"Current Status & Previous Resolution:\n"
+        f"- Existing Case ID: #{prev_case_id}\n"
+        f"- Case Status: {prev_status}\n"
+        f"- Resolution Provided: {prev_resolution}\n\n"
+        f"Please reply to this email if you have new details to add to your existing case.\n\n"
+        f"Sincerely,\n"
+        f"Customer Support Team"
+    )
+    return CustomerEmail(
+        recipient_email=extracted.email,
+        subject=subject,
+        body=body,
+    )
+
+
 def _fallback_generate_summary(extracted: ExtractedComplaint) -> CaseSummary:
     next_action = (
         "Escalate to senior support/specialist team for immediate follow-up."

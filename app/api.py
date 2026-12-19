@@ -33,17 +33,24 @@ def create_app(
 
     vector_store = VectorStoreManager(cfg, in_memory=in_memory_vector)
     llm_client = LLMClient(cfg)
-    orchestrator = DocumentWorkflowOrchestrator(cfg, vector_store, llm_client)
     db = DatabaseManager(cfg.database_url)
+    orchestrator = DocumentWorkflowOrchestrator(cfg, vector_store, llm_client, db=db)
     email_service = EmailService(cfg)
     exporter = OutputExporter(cfg)
     job_manager = JobManager(orchestrator, db, email_service, exporter)
 
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = cfg.max_upload_size_mb * 1024 * 1024
     app.config["SETTINGS"] = cfg
     app.config["DB"] = db
     app.config["VECTOR_STORE"] = vector_store
     app.config["JOB_MANAGER"] = job_manager
+
+    @app.errorhandler(413)
+    def file_too_large(_error):
+        return jsonify(
+            {"error": f"File size exceeds the {cfg.max_upload_size_mb} MB limit."}
+        ), 413
 
     @app.route("/health", methods=["GET"])
     def health():
@@ -67,11 +74,7 @@ def create_app(
         safe_name = secure_filename(uploaded.filename)
         ext = Path(safe_name).suffix.lower()
         if ext not in SUPPORTED_EXTENSIONS:
-            return jsonify(
-                {
-                    "error": f"Unsupported file format '{ext}'. Allowed: {sorted(SUPPORTED_EXTENSIONS)}"
-                }
-            ), 400
+            return jsonify({"error": "not supported file"}), 400
 
         doc_id = f"doc_{uuid.uuid4().hex[:12]}"
         dest_path = cfg.upload_dir / f"{doc_id}_{safe_name}"

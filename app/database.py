@@ -210,6 +210,12 @@ class DatabaseManager:
             case = session.query(CaseRecord).filter(CaseRecord.id == case_id).first()
             return case.to_dict() if case else None
 
+    def get_case_by_document_id(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch a stored case record by its vector-store document_id."""
+        with self.SessionLocal() as session:
+            case = session.query(CaseRecord).filter(CaseRecord.document_id == document_id).first()
+            return case.to_dict() if case else None
+
     def list_cases(self) -> List[Dict[str, Any]]:
         with self.SessionLocal() as session:
             cases = session.query(CaseRecord).order_by(CaseRecord.id.desc()).all()
