@@ -1,0 +1,20 @@
+To: smjackson94@gmail.com
+Subject: Complaint Already Registered — Case #10 (Status: Resolved)
+Delivery Status: sent_smtp
+------------------------------------------------------------
+Dear Marcus Chen,
+
+Thank you for reaching out. Our records show that this complaint is already registered under Case #10, which is currently not closed.
+
+Issue Summary:
+Order #ORD-88912 (Wireless Noise-Canceling Headphones) was scheduled for express 2-day delivery on December 1, 2026, but arrived 3 days late due to a regional carrier sorting delay.
+
+Current Status & Previous Resolution:
+- Existing Case ID: #10
+- Case Status: Resolved
+- Resolution Provided: Support apologized for the carrier delay, confirmed package delivery on December 4, 2026, and issued a full shipping fee refund of $15.00 to the original payment method.
+
+Please reply to this email if you have new details to add to your existing case.
+
+Sincerely,
+Customer Support Team

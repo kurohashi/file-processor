@@ -1,0 +1,14 @@
+Customer Name: Marcus Chen
+Email: marcus.chen@example.com
+Phone Number: +1-415-555-0192
+Complaint Category: Delivery & Logistics
+Complaint: Yes
+Escalation Required: No
+Supporting Document Available: No
+Overall Case Status: Resolved
+
+Issue Description:
+Order #ORD-88912 (Wireless Noise-Canceling Headphones) was scheduled for express 2-day delivery on December 1, 2026, but arrived 3 days late due to a regional carrier sorting delay.
+
+Resolution Provided:
+Support apologized for the carrier delay, confirmed package delivery on December 4, 2026, and issued a full shipping fee refund of $15.00 to the original payment method.
