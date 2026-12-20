@@ -298,3 +298,136 @@ def test_get_settings_overrides_stale_env(monkeypatch):
     settings = get_settings()
     # .env sets FLASK_PORT=8100 and override=True ensures .env wins over stale shell values
     assert settings.flask_port != 9999
+
+
+def test_ingestion_empty_file_raises_error(tmp_path: Path):
+    empty_file = tmp_path / "empty.txt"
+    empty_file.write_text("   \n\t  ", encoding="utf-8")
+    with pytest.raises(DocumentIngestionError):
+        extract_text_from_file(empty_file)
+
+
+def test_api_validation_and_404_errors(test_settings: Settings):
+    app = create_app(settings=test_settings, in_memory_vector=True)
+    client = app.test_client()
+
+    # Missing file field
+    assert client.post("/api/upload", data={}).status_code == 400
+
+    # Empty filename
+    assert (
+        client.post(
+            "/api/upload",
+            data={"file": (io.BytesIO(b"hello"), "")},
+            content_type="multipart/form-data",
+        ).status_code
+        == 400
+    )
+
+    # Empty search query
+    assert client.post("/api/search", json={"query": "   "}).status_code == 400
+
+    # Unknown job and case IDs
+    assert client.get("/api/jobs/job_nonexistent").status_code == 404
+    assert client.get("/api/cases/99999").status_code == 404
+
+
+def test_api_batch_processing_and_final_report_csv(test_settings: Settings, tmp_path: Path):
+    import csv
+
+    app = create_app(settings=test_settings, in_memory_vector=True)
+    client = app.test_client()
+
+    # Missing directory -> 404
+    assert client.post("/api/batch", json={"data_dir": str(tmp_path / "missing")}).status_code == 404
+
+    # Empty directory -> 400
+    empty_dir = tmp_path / "empty_dir"
+    empty_dir.mkdir()
+    assert client.post("/api/batch", json={"data_dir": str(empty_dir)}).status_code == 400
+
+    # Batch process all sample files in data/
+    resp = client.post("/api/batch", json={"data_dir": "data"})
+    assert resp.status_code == 202
+    jobs = resp.get_json()["jobs"]
+    assert len(jobs) == 4
+
+    for job_info in jobs:
+        result = _wait_for_job(client, job_info["job_id"])
+        assert result["status"] == "completed", f"Batch job failed: {result}"
+
+    assert client.get("/api/cases").get_json()["count"] == 4
+
+    report_path = test_settings.output_dir / "final_report.csv"
+    assert report_path.exists()
+    with report_path.open(encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert len(rows) == 4
+    expected_cols = {
+        "customer_name",
+        "email",
+        "phone_number",
+        "complaint_category",
+        "issue_description",
+        "resolution_provided",
+        "complaint",
+        "escalation_required",
+        "supporting_document_available",
+        "overall_case_status",
+        "case_overview",
+        "key_issue",
+        "action_taken",
+        "current_status",
+        "recommended_next_action",
+        "email_delivery_status",
+    }
+    assert expected_cols.issubset(set(rows[0].keys()))
+
+
+def test_email_service_delivery_statuses(test_settings: Settings):
+    from app.email_service import EmailService
+    from app.schemas import CustomerEmail
+
+    svc = EmailService(test_settings)
+    assert (
+        svc.send_email(
+            CustomerEmail(recipient_email="Not Provided", subject="S", body="B")
+        )
+        == "skipped_no_valid_email"
+    )
+    assert (
+        svc.send_email(
+            CustomerEmail(recipient_email="invalid-email", subject="S", body="B")
+        )
+        == "skipped_no_valid_email"
+    )
+    assert (
+        svc.send_email(
+            CustomerEmail(recipient_email="user@example.com", subject="S", body="B")
+        )
+        == "simulated_saved_locally"
+    )
+
+    disabled_settings = Settings(
+        data_dir=test_settings.data_dir,
+        upload_dir=test_settings.upload_dir,
+        output_dir=test_settings.output_dir,
+        chroma_persist_dir=test_settings.chroma_persist_dir,
+        database_url=test_settings.database_url,
+        smtp_host="",
+        send_emails_on_process=False,
+    )
+    disabled_svc = EmailService(disabled_settings)
+    assert (
+        disabled_svc.send_email(
+            CustomerEmail(recipient_email="user@example.com", subject="S", body="B")
+        )
+        == "disabled_saved_locally"
+    )
+
+
+def test_vector_store_collection_scoped_by_provider(test_settings: Settings):
+    from app.vector_store import VectorStoreManager
+
+    vs = VectorStoreManager(test_settings, in_memory=True)
+    assert vs.store._collection.name.startswith(test_settings.chroma_collection_name + "_")
